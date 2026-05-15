@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>進階健康追蹤 - Firestore 雲端版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8fafc; }
+        .gradient-bg { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .card-shadow { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 md:p-8">
+
+    <div class="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- 左側：計算區 -->
+        <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white rounded-3xl card-shadow overflow-hidden">
+                <div class="gradient-bg p-6 text-white flex justify-between items-center">
+                    <div>
+                        <h1 class="text-2xl font-bold">健康分析儀</h1>
+                        <p class="text-sm opacity-80">資料將安全儲存於雲端</p>
+                    </div>
+                    <div id="auth-section">
+                        <button id="login-btn" onclick="handleLogin()" class="bg-white text-indigo-600 px-4 py-2 rounded-xl text-sm font-bold shadow-sm hover:bg-indigo-50 transition">
+                            Google 登入
+                        </button>
+                        <div id="user-info" class="hidden flex items-center gap-3">
+                            <div class="text-right">
+                                <p id="user-name" class="text-xs font-bold"></p>
+                                <button onclick="handleLogout()" class="text-[10px] opacity-70 hover:opacity-100 underline">登出</button>
+                            </div>
+                            <img id="user-photo" class="w-10 h-10 rounded-full border-2 border-white/50" src="" alt="User">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-8">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                        <div>
+                            <label class="block text-gray-600 text-sm font-bold mb-2">身高 (cm)</label>
+                            <input type="number" id="height" class="w-full px-4 py-3 rounded-xl border border-gray-100 bg-gray-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-gray-600 text-sm font-bold mb-2">體重 (kg)</label>
+                            <input type="number" id="weight" class="w-full px-4 py-3 rounded-xl border border-gray-100 bg-gray-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-gray-600 text-sm font-bold mb-2">肌肉量 (kg)</label>
+                            <input type="number" id="muscle" placeholder="選填" class="w-full px-4 py-3 rounded-xl border border-gray-100 bg-gray-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-gray-600 text-sm font-bold mb-2">體脂肪率 (%)</label>
+                            <input type="number" id="fat" placeholder="選填" class="w-full px-4 py-3 rounded-xl border border-gray-100 bg-gray-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition outline-none">
+                        </div>
+                    </div>
+
+                    <button onclick="calculateHealth()" class="w-full gradient-bg text-white font-bold py-4 rounded-2xl shadow-lg hover:shadow-indigo-200 transition duration-200">
+                        分析並同步資料
+                    </button>
+
+                    <div id="result-area" class="hidden mt-8 border-t border-gray-100 pt-8">
+                        <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+                            <div class="text-center md:text-left">
+                                <span class="text-gray-400 text-xs font-bold">健康綜合評分</span>
+                                <div id="health-score" class="text-6xl font-black text-indigo-600">--</div>
+                                <div id="bmi-label" class="mt-2 text-sm font-bold text-gray-500">BMI: 0.0</div>
+                            </div>
+                            <div class="flex-grow max-w-xs w-full">
+                                <div id="status-badge" class="w-full text-center py-2 rounded-xl text-lg font-bold mb-3">狀態</div>
+                                <p id="suggestion-text" class="text-gray-500 text-sm leading-relaxed"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：歷史紀錄 -->
+        <div class="lg:col-span-5 flex flex-col bg-white rounded-3xl card-shadow overflow-hidden max-h-[700px]">
+            <div class="p-6 border-b border-gray-50 flex justify-between items-center bg-white sticky top-0 z-10">
+                <h2 class="text-lg font-bold text-gray-800 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke-width="2"></path></svg>
+                    歷史紀錄
+                </h2>
+                <div id="loading-spinner" class="hidden animate-spin rounded-full h-4 w-4 border-2 border-indigo-500 border-t-transparent"></div>
+            </div>
+            <div id="history-list" class="flex-grow overflow-y-auto p-5 space-y-4 custom-scrollbar bg-gray-50/50">
+                <div id="empty-state" class="text-center py-32 text-gray-300">
+                    <p class="text-sm">登入後即可追蹤健康趨勢</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-firestore.js";
+
+        // 使用你提供的連線資訊
+        const firebaseConfig = {
+            apiKey: "AIzaSyBOA014iIPKhrGXZjon9M4iOTQvxMDek0I",
+            authDomain: "bmisys-a9d2d.firebaseapp.com",
+            projectId: "bmisys-a9d2d",
+            storageBucket: "bmisys-a9d2d.firebasestorage.app",
+            messagingSenderId: "170039264626",
+            appId: "1:170039264626:web:b9004bf0fb65d6346b09eb"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = "bmisys-app"; // 固定 appId 以利 Firestore Rules 匹配
+
+        let currentUser = null;
+        let unsubscribe = null;
+
+        // 登入功能
+        window.handleLogin = async () => {
+            const provider = new GoogleAuthProvider();
+            try {
+                await signInWithPopup(auth, provider);
+            } catch (error) {
+                console.error("Login failed:", error);
+                alert("登入失敗，請確認 Firebase Console 已啟用 Google 登入方法");
+            }
+        };
+
+        // 登出功能
+        window.handleLogout = () => signOut(auth);
+
+        // 監聽登入狀態
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            const loginBtn = document.getElementById('login-btn');
+            const userInfo = document.getElementById('user-info');
+            const historyList = document.getElementById('history-list');
+
+            if (user) {
+                loginBtn.classList.add('hidden');
+                userInfo.classList.remove('hidden');
+                document.getElementById('user-name').innerText = user.displayName;
+                document.getElementById('user-photo').src = user.photoURL;
+                listenToData(user.uid);
+            } else {
+                loginBtn.classList.remove('hidden');
+                userInfo.classList.add('hidden');
+                if (unsubscribe) unsubscribe();
+                renderHistory([]);
+            }
+        });
+
+        // 監聽 Firestore 資料 (符合 RULE 1)
+        function listenToData(uid) {
+            document.getElementById('loading-spinner').classList.remove('hidden');
+            const colRef = collection(db, 'artifacts', appId, 'users', uid, 'health_logs');
+            
+            unsubscribe = onSnapshot(colRef, (snapshot) => {
+                const logs = [];
+                snapshot.forEach(doc => logs.push({ id: doc.id, ...doc.data() }));
+                // RULE 2: 在記憶體中排序
+                logs.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+                renderHistory(logs);
+                document.getElementById('loading-spinner').classList.add('hidden');
+            }, (err) => {
+                console.error("Snapshot error:", err);
+                document.getElementById('loading-spinner').classList.add('hidden');
+            });
+        }
+
+        // 計算健康指標
+        window.calculateHealth = async () => {
+            const h = parseFloat(document.getElementById('height').value);
+            const w = parseFloat(document.getElementById('weight').value);
+            const m = parseFloat(document.getElementById('muscle').value) || 0;
+            const f = parseFloat(document.getElementById('fat').value) || 0;
+
+            if (!h || !w || h <= 0 || w <= 0) {
+                alert("請填寫正確的身高與體重");
+                return;
+            }
+
+            const bmi = (w / ((h / 100) ** 2)).toFixed(1);
+            let score = 80;
+            if (bmi >= 18.5 && bmi < 24) score += 10;
+            if (f > 0 && f < 20) score += 5;
+            if (m > (w * 0.4)) score += 5;
+            score = Math.min(100, score);
+
+            // 更新結果 UI
+            document.getElementById('result-area').classList.remove('hidden');
+            document.getElementById('health-score').innerText = score;
+            document.getElementById('bmi-label').innerText = `BMI: ${bmi}`;
+            
+            const badge = document.getElementById('status-badge');
+            badge.innerText = score >= 85 ? "狀態極佳" : (score >= 70 ? "狀態良好" : "需注意");
+            badge.className = `w-full text-center py-2 rounded-xl text-lg font-bold mb-3 ${score >= 85 ? 'bg-green-100 text-green-600' : 'bg-indigo-100 text-indigo-600'}`;
+            document.getElementById('suggestion-text').innerText = "數據已即時同步至雲端，您可以隨時查看歷史變化。";
+
+            // 儲存至 Firestore
+            if (currentUser) {
+                try {
+                    const colRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'health_logs');
+                    await addDoc(colRef, {
+                        bmi, score, w, m, f,
+                        createdAt: serverTimestamp(),
+                        dateStr: new Date().toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    });
+                } catch (e) {
+                    console.error("Save failed:", e);
+                }
+            } else {
+                alert("計算完成！登入後即可永久儲存紀錄。");
+            }
+        };
+
+        function renderHistory(data) {
+            const list = document.getElementById('history-list');
+            const empty = document.getElementById('empty-state');
+            
+            list.querySelectorAll('.history-item').forEach(i => i.remove());
+            
+            if (!currentUser || data.length === 0) {
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+            data.forEach(item => {
+                const div = document.createElement('div');
+                div.className = "history-item bg-white p-4 rounded-2xl shadow-sm border border-gray-100 animate-in fade-in";
+                div.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-[10px] font-bold text-gray-300">${item.dateStr || '同步中...'}</span>
+                        <span class="text-sm font-black text-indigo-600">評分 ${item.score}</span>
+                    </div>
+                    <div class="grid grid-cols-3 text-center text-xs text-gray-500">
+                        <div>BMI <b class="block text-gray-800">${item.bmi}</b></div>
+                        <div>體重 <b class="block text-gray-800">${item.w}k</b></div>
+                        <div>體脂 <b class="block text-gray-800">${item.f || '--'}%</b></div>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+    </script>
+</body>
+</html>
